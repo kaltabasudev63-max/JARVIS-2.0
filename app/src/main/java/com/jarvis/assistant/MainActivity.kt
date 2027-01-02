@@ -383,8 +383,7 @@ class MainActivity : Activity() {
         bubble.addView(content)
 
         val params = LinearLayout.LayoutParams(
-            if (isJarvis) dp(290) else dp(280),
-            -2
+            -1,
         ).apply {
             bottomMargin = dp(12)
             gravity = if (isJarvis)
