@@ -383,13 +383,17 @@ class MainActivity : Activity() {
         bubble.addView(content)
 
         val params = LinearLayout.LayoutParams(
-            -1,
-        ).apply {
-            bottomMargin = dp(12)
-            gravity = if (isJarvis)
-                Gravity.START
-            else
-                Gravity.END
+    -1,
+    -2
+).apply {
+    bottomMargin = dp(12)
+    gravity = if (isJarvis)
+        Gravity.START
+    else
+        Gravity.END
+}
+
+chatBox.addView(bubble, params)
         }
 
         chatBox.addView(bubble, params)
