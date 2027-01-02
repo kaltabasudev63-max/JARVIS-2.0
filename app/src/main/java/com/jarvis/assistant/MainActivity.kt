@@ -89,9 +89,11 @@ class MainActivity : Activity() {
         memories.clear()
 
         val saved = prefs.getString(MEMORY_KEY, null)
+
         if (!saved.isNullOrBlank()) {
             try {
                 val array = JSONArray(saved)
+
                 for (i in 0 until array.length()) {
                     memories.add(array.getString(i))
                 }
@@ -103,7 +105,10 @@ class MainActivity : Activity() {
 
     private fun saveMemories() {
         val array = JSONArray()
-        memories.forEach { array.put(it) }
+
+        memories.forEach {
+            array.put(it)
+        }
 
         prefs.edit()
             .putString(MEMORY_KEY, array.toString())
@@ -139,6 +144,7 @@ class MainActivity : Activity() {
             .setMessage(content)
             .setPositiveButton("CLOSE", null)
             .setNeutralButton("CLEAR MEMORIES") { _, _ ->
+
                 AlertDialog.Builder(this)
                     .setTitle("Clear all memories?")
                     .setMessage("This will delete saved facts. Chat history will remain.")
@@ -146,6 +152,7 @@ class MainActivity : Activity() {
                     .setPositiveButton("CLEAR") { _, _ ->
                         memories.clear()
                         saveMemories()
+
                         Toast.makeText(
                             this,
                             "Memories cleared",
@@ -163,12 +170,14 @@ class MainActivity : Activity() {
         conversation.clear()
 
         val saved = prefs.getString(CHAT_KEY, null)
+
         if (!saved.isNullOrBlank()) {
             try {
                 val array = JSONArray(saved)
 
                 for (i in 0 until array.length()) {
                     val item = array.getJSONObject(i)
+
                     conversation.add(
                         Pair(
                             item.getString("role"),
@@ -198,8 +207,11 @@ class MainActivity : Activity() {
             .apply()
     }
 
+    // TEXT TO SPEECH
+
     private fun initializeTTS() {
         tts = TextToSpeech(this) { result ->
+
             ttsReady = result == TextToSpeech.SUCCESS
 
             if (ttsReady) {
@@ -238,6 +250,7 @@ class MainActivity : Activity() {
         )
     }
 
+
     private fun createUI() {
 
         val root = LinearLayout(this).apply {
@@ -245,8 +258,6 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(18), dp(16), dp(12))
             setBackgroundColor(dark)
         }
-
-        // HEADER
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -300,6 +311,7 @@ class MainActivity : Activity() {
                             conversation.clear()
                             saveConversation()
                             chatBox.removeAllViews()
+
                             addMessage(
                                 "JARVIS",
                                 "Chat cleared, bhai. Your saved memories are safe."
@@ -375,7 +387,12 @@ class MainActivity : Activity() {
 
             setOnClickListener {
                 voiceEnabled = !voiceEnabled
-                text = if (voiceEnabled) "VOICE: ON" else "VOICE: OFF"
+
+                text = if (voiceEnabled) {
+                    "VOICE: ON"
+                } else {
+                    "VOICE: OFF"
+                }
 
                 if (!voiceEnabled) {
                     tts?.stop()
@@ -388,6 +405,7 @@ class MainActivity : Activity() {
             textSize = 10f
             setTextColor(white)
             setBackgroundColor(Color.rgb(65, 30, 40))
+
             setOnClickListener {
                 tts?.stop()
             }
@@ -397,6 +415,7 @@ class MainActivity : Activity() {
             voiceButton,
             LinearLayout.LayoutParams(0, -2, 1f)
         )
+
         voiceControls.addView(
             stopButton,
             LinearLayout.LayoutParams(0, -2, 1f)
@@ -524,6 +543,7 @@ class MainActivity : Activity() {
             textSize = 10f
             setTextColor(cyan)
             setBackgroundColor(Color.rgb(13, 45, 65))
+
             setOnClickListener {
                 startVoiceInput()
             }
@@ -535,6 +555,7 @@ class MainActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.BLACK)
             setBackgroundColor(cyan)
+
             setOnClickListener {
                 sendMessage()
             }
@@ -544,6 +565,7 @@ class MainActivity : Activity() {
             input,
             LinearLayout.LayoutParams(0, -2, 1f)
         )
+
         bottom.addView(micButton)
         bottom.addView(sendButton)
 
@@ -552,70 +574,6 @@ class MainActivity : Activity() {
         root.addView(bottom, bottomParams)
 
         setContentView(root)
-    }
-
-    // MEMORY COMMANDS
-
-    private fun handleMemoryCommand(question: String): Boolean {
-
-        val lower = question.lowercase(Locale.ROOT)
-
-        val rememberPrefixes = listOf(
-            "remember that ",
-            "remember: ",
-            "yaad rakhna ",
-            "yaad rakh ",
-            "jarvis remember that "
-        )
-
-        val prefix = rememberPrefixes.firstOrNull {
-            lower.startsWith(it)
-        }
-
-        if (prefix != null) {
-            val fact = question.substring(prefix.length).trim()
-
-            if (fact.isNotEmpty()) {
-                rememberFact(fact)
-
-                val reply = "Sure bhai! I will remember: $fact"
-                addMessage("JARVIS", reply)
-                conversation.add(Pair("assistant", reply))
-                saveConversation()
-                speak(reply)
-            } else {
-                addMessage("JARVIS", "Bhai, tell me what I should remember.")
-            }
-
-            return true
-        }
-
-        val asksMemory =
-            lower.contains("what do you remember") ||
-            lower.contains("what you remember") ||
-            lower.contains("tumhe kya yaad") ||
-            lower.contains("meri memory") ||
-            lower.contains("show my memories")
-
-        if (asksMemory) {
-            val reply = if (memories.isEmpty()) {
-                "Bhai, abhi meri saved memory empty hai. Tell me something using 'Remember that...'."
-            } else {
-                "Bhai, these are the things I remember:\n" +
-                    memories.mapIndexed { index, fact ->
-                        "${index + 1}. $fact"
-                    }.joinToString("\n")
-            }
-
-            addMessage("JARVIS", reply)
-            conversation.add(Pair("assistant", reply))
-            saveConversation()
-            speak(reply)
-
-            return true
-        }
-
-        return false
     }
 
     // VOICE INPUT
@@ -636,22 +594,27 @@ class MainActivity : Activity() {
     }
 
     private fun openSpeechRecognizer() {
+
         try {
             val intent = Intent(
                 RecognizerIntent.ACTION_RECOGNIZE_SPEECH
             ).apply {
+
                 putExtra(
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
+
                 putExtra(
                     RecognizerIntent.EXTRA_LANGUAGE,
                     "hi-IN"
                 )
+
                 putExtra(
                     RecognizerIntent.EXTRA_PROMPT,
                     "Speak to JARVIS"
                 )
+
                 putExtra(
                     RecognizerIntent.EXTRA_MAX_RESULTS,
                     1
@@ -680,9 +643,12 @@ class MainActivity : Activity() {
         )
 
         if (requestCode == MIC_PERMISSION_REQUEST) {
+
             if (grantResults.isNotEmpty() &&
                 grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+
                 openSpeechRecognizer()
+
             } else {
                 addMessage(
                     "JARVIS",
@@ -703,8 +669,7 @@ class MainActivity : Activity() {
         if (requestCode == SPEECH_REQUEST &&
             resultCode == RESULT_OK) {
 
-            val results 
-data?.getStringArrayListExtra(
+            val results = data?.getStringArrayListExtra(
                 RecognizerIntent.EXTRA_RESULTS
             )
 
@@ -729,8 +694,9 @@ data?.getStringArrayListExtra(
         val bubble = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(13), dp(12), dp(13), dp(12))
+
             background = makeBackground(
-                 if (isJarvis)
+                if (isJarvis)
                     Color.rgb(10, 31, 49)
                 else
                     Color.rgb(22, 47, 70),
@@ -756,7 +722,7 @@ data?.getStringArrayListExtra(
             setLineSpacing(dp(3).toFloat(), 1f)
             setTextIsSelectable(true)
         }
-        
+
         bubble.addView(name)
         bubble.addView(content)
 
@@ -772,19 +738,82 @@ data?.getStringArrayListExtra(
         return content
     }
 
-    // SEND MESSAGE
+    // MEMORY COMMANDS
+    private fun handleMemoryCommand(question: String): Boolean {
+        val lower = question.lowercase(Locale.getDefault())
 
+        val prefixes = listOf(
+            "remember that ",
+            "remember: ",
+            "yaad rakhna ",
+            "yaad rakh ",
+            "jarvis remember that "
+        )
+
+        for (prefix in prefixes) {
+            if (lower.startsWith(prefix)) {
+                val fact = question.substring(prefix.length).trim()
+
+                if (fact.isNotEmpty()) {
+                    rememberFact(fact)
+
+                    val reply = "Sure bhai! I will remember: $fact"
+                    addMessage("JARVIS", reply)
+                    conversation.add(JSONObject().apply {
+                        put("role", "assistant")
+                        put("content", reply)
+                    })
+                } else {
+                    addMessage("JARVIS", "Bhai, mujhe batao kya yaad rakhna hai.")
+                }
+
+                saveConversation()
+                speak("Sure bhai, I will remember this.")
+                return true
+            }
+        }
+
+        if (
+            lower.contains("what do you remember") ||
+            lower.contains("what you remember") ||
+            lower.contains("tumhe kya yaad") ||
+            lower.contains("meri memory") ||
+            lower.contains("show my memories")
+        ) {
+            val reply = if (memories.isEmpty()) {
+                "Bhai, abhi meri memory empty hai. Kuch yaad rakhne ke liye bolo: Yaad rakhna mujhe drawing pasand hai."
+            } else {
+                "Bhai, mujhe ye baatein yaad hain:\n" +
+                    memories.joinToString("\n") { "• $it" }
+            }
+
+            addMessage("JARVIS", reply)
+            conversation.add(JSONObject().apply {
+                put("role", "assistant")
+                put("content", reply)
+            })
+            saveConversation()
+            speak(reply)
+            return true
+        }
+
+        return false
+    }
+
+    // SEND MESSAGE TO AI
     private fun sendMessage() {
-
         if (waiting) return
 
         val question = input.text.toString().trim()
         if (question.isEmpty()) return
 
-        input.text.clear()
-
+        input.setText("")
         addMessage("YOU", question)
-        conversation.add(Pair("user", question))
+
+        conversation.add(JSONObject().apply {
+            put("role", "user")
+            put("content", question)
+        })
         saveConversation()
 
         if (handleMemoryCommand(question)) return
@@ -792,78 +821,68 @@ data?.getStringArrayListExtra(
         val apiKey = BuildConfig.OPENROUTER_API_KEY
 
         if (apiKey.isBlank()) {
-            val reply = "API key missing. Check GitHub Actions Secret."
-            addMessage("JARVIS", reply)
-            conversation.add(Pair("assistant", reply))
-            saveConversation()
+            addMessage(
+                "JARVIS",
+                "Bhai, OpenRouter API key connected nahi hai. GitHub Secrets check karo."
+            )
             return
         }
 
         waiting = true
         sendButton.isEnabled = false
+        status.text = "PROCESSING..."
 
-        status.text = "● PROCESSING REQUEST..."
-        status.setTextColor(Color.YELLOW)
-  
-         val thinking = addMessage(
-            "JARVIS",
-            "Analyzing your request..."
-        )
-
-        val messages = JSONArray()
+        addMessage("JARVIS", "Thinking...")
 
         val memoryContext = if (memories.isEmpty()) {
-            "No saved personal memories yet."
+            "No saved memories yet."
         } else {
             memories.joinToString("\n") { "- $it" }
         }
 
-        val systemPrompt = """
-            You are JARVIS 2.0, a personal AI assistant.
-            Address the user as bhai naturally.
-            Reply in Hindi, Hinglish or English according
-            to the user's language.
-            Be intelligent, friendly and helpful.
-            Give accurate and practical answers.
-            Never pretend to control the phone unless
-            that action is actually available.
-      
-            SAVED USER MEMORIES:
-            $memoryContext
+        val messages = JSONArray()
 
-            Use these memories when relevant.
-            Do not invent personal facts.
-        """.trimIndent()
-
-        messages.put(
-            JSONObject()
-                .put("role", "system")
-                .put("content", systemPrompt)
-        )
-
-        conversation.takeLast(30).forEach { item ->
-            messages.put(
-                JSONObject()
-                    .put("role", item.first)
-                    .put("content", item.second)
+        messages.put(JSONObject().apply {
+            put(
+                "role",
+                "system"
             )
+            put(
+                "content",
+                """
+                You are JARVIS, the user's personal AI assistant.
+
+                Call the user bhai.
+                Reply in Hindi, Hinglish or English according to the user's language.
+                Keep answers simple, friendly and helpful.
+                Use the saved memories when relevant.
+                Never invent personal information.
+                Never claim that you performed phone actions unless they actually happened.
+
+                SAVED USER MEMORIES:
+                $memoryContext
+                """.trimIndent()
+            )
+        })
+
+        conversation.takeLast(30).forEach {
+            messages.put(it)
         }
 
-        val json = JSONObject()
-            .put("model", "openrouter/free")
-            .put("messages", messages)
-            .put("temperature", 0.7)
-            .toString()
+        val requestBody = JSONObject().apply {
+            put("model", "openrouter/free")
+            put("messages", messages)
+            put("temperature", 0.7)
+        }
 
-        val body = json.toRequestBody(
+        val body = requestBody.toString().toRequestBody(
             "application/json; charset=utf-8".toMediaType()
         )
- 
-         val request = Request.Builder()
+
+        val request = Request.Builder()
             .url("https://openrouter.ai/api/v1/chat/completions")
             .addHeader("Authorization", "Bearer $apiKey")
             .addHeader("Content-Type", "application/json")
-            .addHeader("X-Title", "JARVIS 2.0")
             .post(body)
             .build()
 
@@ -874,9 +893,10 @@ data?.getStringArrayListExtra(
                 e: IOException
             ) {
                 runOnUiThread {
-                    thinking.text =
-                        "Connection failed. Check internet and try again."
-
+                    addMessage(
+                        "JARVIS",
+                        "Bhai, internet connection check karo. Error: ${e.message}"
+                    )
                     finishLoading()
                 }
             }
@@ -885,63 +905,68 @@ data?.getStringArrayListExtra(
                 call: Call,
                 response: Response
             ) {
+                response.use {
+                    val responseText = it.body?.string().orEmpty()
 
-                val code = response.code
-                val responseText = response.body?.string()
-   
-                runOnUiThread {
-
-                    if (code !in 200..299) {
-                        thinking.text =
-                            "AI server error ($code). Please try again."
-                    } else {
+                    runOnUiThread {
                         try {
-                            val result = JSONObject(responseText ?: "")
+                            if (!it.isSuccessful) {
+                                addMessage(
+                                    "JARVIS",
+                                    "API error: ${it.code}\n$responseText"
+                                )
+                            } else {
+                                val json = JSONObject(responseText)
+                                val reply = json
+                                    .getJSONArray("choices")
+                                    .getJSONObject(0)
+                                    .getJSONObject("message")
+                                    .getString("content")
+                                    .trim()
 
-                            val answer = result
-                                .getJSONArray("choices")
-                                .getJSONObject(0)
-                                .getJSONObject("message")
-                                .getString("content")
-                                .trim()
+                                addMessage("JARVIS", reply)
 
-                            thinking.text = answer
+                                conversation.add(JSONObject().apply {
+                                    put("role", "assistant")
+                                    put("content", reply)
+                                })
 
-                            conversation.add(
-                                Pair("assistant", answer)
+                                saveConversation()
+                                speak(reply)
+                            }
+                        } catch (e: Exception) {
+                            addMessage(
+                                "JARVIS",
+                                "Bhai, response samajhne mein problem hui: ${e.message}"
                             )
-
-                            saveConversation()
-        
-                             speak(answer)
-
-                        } catch (_: Exception) {
-                            thinking.text =
-                                "Could not read AI response. Please try again."
                         }
-                    }
 
-                    finishLoading()
+                        finishLoading()
+                    }
                 }
             }
         })
     }
 
+    // FINISH LOADING
     private fun finishLoading() {
         waiting = false
         sendButton.isEnabled = true
-
-        status.text = "● ONLINE | MEMORY ACTIVE"
-        status.setTextColor(Color.rgb(70, 240, 170))
+        status.text = "ONLINE - READY"
 
         scroll.post {
             scroll.fullScroll(View.FOCUS_DOWN)
         }
     }
 
+    // CLOSE ACTIVITY
     override fun onDestroy() {
-        tts?.stop()
-        tts?.shutdown()
+        try {
+            tts?.stop()
+            tts?.shutdown()
+        } catch (_: Exception) {
+        }
+
         tts = null
         super.onDestroy()
     }
