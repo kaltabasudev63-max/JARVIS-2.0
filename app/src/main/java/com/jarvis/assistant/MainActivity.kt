@@ -1,4 +1,3 @@
-
 package com.jarvis.assistant
 
 import android.Manifest
@@ -250,6 +249,7 @@ class MainActivity : Activity() {
         )
     }
 
+    // MAIN USER INTERFACE
 
     private fun createUI() {
 
@@ -739,7 +739,9 @@ class MainActivity : Activity() {
     }
 
     // MEMORY COMMANDS
+
     private fun handleMemoryCommand(question: String): Boolean {
+
         val lower = question.lowercase(Locale.getDefault())
 
         val prefixes = listOf(
@@ -751,24 +753,34 @@ class MainActivity : Activity() {
         )
 
         for (prefix in prefixes) {
+
             if (lower.startsWith(prefix)) {
+
                 val fact = question.substring(prefix.length).trim()
 
                 if (fact.isNotEmpty()) {
+
                     rememberFact(fact)
 
                     val reply = "Sure bhai! I will remember: $fact"
+
                     addMessage("JARVIS", reply)
-                    conversation.add(JSONObject().apply {
-                        put("role", "assistant")
-                        put("content", reply)
-                    })
+
+                    conversation.add(
+                        "assistant" to reply
+                    )
+
                 } else {
-                    addMessage("JARVIS", "Bhai, mujhe batao kya yaad rakhna hai.")
+
+                    addMessage(
+                        "JARVIS",
+                        "Bhai, mujhe batao kya yaad rakhna hai."
+                    )
                 }
 
                 saveConversation()
                 speak("Sure bhai, I will remember this.")
+
                 return true
             }
         }
@@ -780,18 +792,26 @@ class MainActivity : Activity() {
             lower.contains("meri memory") ||
             lower.contains("show my memories")
         ) {
+
             val reply = if (memories.isEmpty()) {
+
                 "Bhai, abhi meri memory empty hai. Kuch yaad rakhne ke liye bolo: Yaad rakhna mujhe drawing pasand hai."
+
             } else {
+
                 "Bhai, mujhe ye baatein yaad hain:\n" +
                     memories.joinToString("\n") { "• $it" }
             }
 
             addMessage("JARVIS", reply)
-            conversation.add("assistant" to reply)
-            })
+
+            conversation.add(
+                "assistant" to reply
+            )
+
             saveConversation()
             speak(reply)
+
             return true
         }
 
@@ -799,19 +819,23 @@ class MainActivity : Activity() {
     }
 
     // SEND MESSAGE TO AI
+
     private fun sendMessage() {
+
         if (waiting) return
 
         val question = input.text.toString().trim()
+
         if (question.isEmpty()) return
 
         input.setText("")
+
         addMessage("YOU", question)
 
-        conversation.add(JSONObject().apply {
-            put("role", "user")
-            put("content", question)
-        })
+        conversation.add(
+            "user" to question
+        )
+
         saveConversation()
 
         if (handleMemoryCommand(question)) return
@@ -819,10 +843,12 @@ class MainActivity : Activity() {
         val apiKey = BuildConfig.OPENROUTER_API_KEY
 
         if (apiKey.isBlank()) {
+
             addMessage(
                 "JARVIS",
                 "Bhai, OpenRouter API key connected nahi hai. GitHub Secrets check karo."
             )
+
             return
         }
 
@@ -833,38 +859,47 @@ class MainActivity : Activity() {
         addMessage("JARVIS", "Thinking...")
 
         val memoryContext = if (memories.isEmpty()) {
+
             "No saved memories yet."
+
         } else {
+
             memories.joinToString("\n") { "- $it" }
         }
 
         val messages = JSONArray()
 
-        messages.put(JSONObject().apply {
-            put(
-                "role",
-                "system"
+        messages.put(
+            JSONObject().apply {
+                put("role", "system")
+
+                put(
+                    "content",
+                    """
+                    You are JARVIS, the user's personal AI assistant.
+
+                    Call the user bhai.
+                    Reply in Hindi, Hinglish or English according to the user's language.
+                    Keep answers simple, friendly and helpful.
+                    Use the saved memories when relevant.
+                    Never invent personal information.
+                    Never claim that you performed phone actions unless they actually happened.
+
+                    SAVED USER MEMORIES:
+                    $memoryContext
+                    """.trimIndent()
+                )
+            }
+        )
+
+        conversation.takeLast(30).forEach { item ->
+
+            messages.put(
+                JSONObject().apply {
+                    put("role", item.first)
+                    put("content", item.second)
+                }
             )
-            put(
-                "content",
-                """
-                You are JARVIS, the user's personal AI assistant.
-
-                Call the user bhai.
-                Reply in Hindi, Hinglish or English according to the user's language.
-                Keep answers simple, friendly and helpful.
-                Use the saved memories when relevant.
-                Never invent personal information.
-                Never claim that you performed phone actions unless they actually happened.
-
-                SAVED USER MEMORIES:
-                $memoryContext
-                """.trimIndent()
-            )
-        })
-
-        conversation.takeLast(30).forEach {
-            messages.put(it)
         }
 
         val requestBody = JSONObject().apply {
@@ -890,11 +925,14 @@ class MainActivity : Activity() {
                 call: Call,
                 e: IOException
             ) {
+
                 runOnUiThread {
+
                     addMessage(
                         "JARVIS",
                         "Bhai, internet connection check karo. Error: ${e.message}"
                     )
+
                     finishLoading()
                 }
             }
@@ -903,18 +941,26 @@ class MainActivity : Activity() {
                 call: Call,
                 response: Response
             ) {
+
                 response.use {
+
                     val responseText = it.body?.string().orEmpty()
 
                     runOnUiThread {
+
                         try {
+
                             if (!it.isSuccessful) {
+
                                 addMessage(
                                     "JARVIS",
                                     "API error: ${it.code}\n$responseText"
                                 )
+
                             } else {
+
                                 val json = JSONObject(responseText)
+
                                 val reply = json
                                     .getJSONArray("choices")
                                     .getJSONObject(0)
@@ -924,15 +970,17 @@ class MainActivity : Activity() {
 
                                 addMessage("JARVIS", reply)
 
-                                conversation.add(JSONObject().apply {
-                                    put("role", "assistant")
-                                    put("content", reply)
-                                })
+                                conversation.add(
+                                    "assistant" to reply
+                                )
 
                                 saveConversation()
+
                                 speak(reply)
                             }
+
                         } catch (e: Exception) {
+
                             addMessage(
                                 "JARVIS",
                                 "Bhai, response samajhne mein problem hui: ${e.message}"
@@ -947,9 +995,13 @@ class MainActivity : Activity() {
     }
 
     // FINISH LOADING
+
     private fun finishLoading() {
+
         waiting = false
+
         sendButton.isEnabled = true
+
         status.text = "ONLINE - READY"
 
         scroll.post {
@@ -958,7 +1010,9 @@ class MainActivity : Activity() {
     }
 
     // CLOSE ACTIVITY
+
     override fun onDestroy() {
+
         try {
             tts?.stop()
             tts?.shutdown()
@@ -966,6 +1020,7 @@ class MainActivity : Activity() {
         }
 
         tts = null
+
         super.onDestroy()
     }
 }
