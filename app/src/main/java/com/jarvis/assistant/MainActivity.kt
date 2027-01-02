@@ -32,6 +32,8 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var prefs: SharedPreferences
 
+    private lateinit var deviceActionExecutor: DeviceActionExecutor
+
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var voiceEnabled = true
@@ -48,6 +50,8 @@ class MainActivity : Activity() {
     companion object {
         private const val SPEECH_REQUEST = 1001
         private const val MIC_PERMISSION_REQUEST = 1002
+        private const val CAMERA_PERMISSION_REQUEST = 1003
+
         private const val PREFS_NAME = "jarvis_memory"
         private const val CHAT_KEY = "saved_chat"
         private const val MEMORY_KEY = "saved_memories"
@@ -60,6 +64,10 @@ class MainActivity : Activity() {
         window.navigationBarColor = dark
 
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+
+        deviceActionExecutor = DeviceActionExecutor(
+            applicationContext
+        )
 
         loadMemories()
         loadConversation()
@@ -149,6 +157,7 @@ class MainActivity : Activity() {
                     .setMessage("This will delete saved facts. Chat history will remain.")
                     .setNegativeButton("CANCEL", null)
                     .setPositiveButton("CLEAR") { _, _ ->
+
                         memories.clear()
                         saveMemories()
 
@@ -358,7 +367,7 @@ class MainActivity : Activity() {
         }
 
         val systemInfo = TextView(this).apply {
-            text = "JARVIS 2.0 • MEMORY ENABLED"
+            text = "JARVIS 2.0 • PHONE CONTROL ENABLED"
             textSize = 10f
             setTextColor(Color.LTGRAY)
             setPadding(0, dp(5), 0, 0)
@@ -491,7 +500,9 @@ class MainActivity : Activity() {
             "Who are you?",
             "What do you remember?",
             "Tell me a fact",
-            "Teach me something"
+            "Teach me something",
+            "Battery status",
+            "Open YouTube"
         ).forEach { prompt ->
 
             val chip = Button(this).apply {
@@ -765,13 +776,9 @@ class MainActivity : Activity() {
                     val reply = "Sure bhai! I will remember: $fact"
 
                     addMessage("JARVIS", reply)
-
-                    conversation.add(
-                        "assistant" to reply
-                    )
+                    conversation.add("assistant" to reply)
 
                 } else {
-
                     addMessage(
                         "JARVIS",
                         "Bhai, mujhe batao kya yaad rakhna hai."
@@ -794,20 +801,14 @@ class MainActivity : Activity() {
         ) {
 
             val reply = if (memories.isEmpty()) {
-
-                "Bhai, abhi meri memory empty hai. Kuch yaad rakhne ke liye bolo: Yaad rakhna mujhe drawing pasand hai."
-
+                "Bhai, abhi meri memory empty hai."
             } else {
-
                 "Bhai, mujhe ye baatein yaad hain:\n" +
                     memories.joinToString("\n") { "• $it" }
             }
 
             addMessage("JARVIS", reply)
-
-            conversation.add(
-                "assistant" to reply
-            )
+            conversation.add("assistant" to reply)
 
             saveConversation()
             speak(reply)
@@ -816,6 +817,51 @@ class MainActivity : Activity() {
         }
 
         return false
+    }
+
+    // PHONE CONTROL
+
+    private fun handleDeviceCommand(question: String): Boolean {
+
+        val lower = question.lowercase(Locale.getDefault())
+
+        val deviceKeywords = listOf(
+            "battery",
+            "flashlight",
+            "torch",
+            "volume up",
+            "volume down",
+            "open youtube",
+            "open whatsapp",
+            "open chrome",
+            "open instagram",
+            "टॉर्च",
+            "बैटरी"
+        )
+
+        if (deviceKeywords.none { lower.contains(it) }) {
+            return false
+        }
+
+        try {
+
+            val result = deviceActionExecutor.execute(question)
+
+            addMessage("JARVIS", result)
+
+            conversation.add("assistant" to result)
+            saveConversation()
+            speak(result)
+
+        } catch (e: Exception) {
+
+            addMessage(
+                "JARVIS",
+                "Phone command failed: ${e.message}"
+            )
+        }
+
+        return true
     }
 
     // SEND MESSAGE TO AI
@@ -832,13 +878,16 @@ class MainActivity : Activity() {
 
         addMessage("YOU", question)
 
-        conversation.add(
-            "user" to question
-        )
-
+        conversation.add("user" to question)
         saveConversation()
 
+        // FIRST CHECK MEMORY COMMAND
+
         if (handleMemoryCommand(question)) return
+
+        // THEN CHECK PHONE COMMAND
+
+        if (handleDeviceCommand(question)) return
 
         val apiKey = BuildConfig.OPENROUTER_API_KEY
 
@@ -859,11 +908,8 @@ class MainActivity : Activity() {
         addMessage("JARVIS", "Thinking...")
 
         val memoryContext = if (memories.isEmpty()) {
-
             "No saved memories yet."
-
         } else {
-
             memories.joinToString("\n") { "- $it" }
         }
 
@@ -872,7 +918,6 @@ class MainActivity : Activity() {
         messages.put(
             JSONObject().apply {
                 put("role", "system")
-
                 put(
                     "content",
                     """
@@ -881,7 +926,7 @@ class MainActivity : Activity() {
                     Call the user bhai.
                     Reply in Hindi, Hinglish or English according to the user's language.
                     Keep answers simple, friendly and helpful.
-                    Use the saved memories when relevant.
+                    Use saved memories when relevant.
                     Never invent personal information.
                     Never claim that you performed phone actions unless they actually happened.
 
@@ -893,7 +938,6 @@ class MainActivity : Activity() {
         )
 
         conversation.takeLast(30).forEach { item ->
-
             messages.put(
                 JSONObject().apply {
                     put("role", item.first)
@@ -925,7 +969,6 @@ class MainActivity : Activity() {
                 call: Call,
                 e: IOException
             ) {
-
                 runOnUiThread {
 
                     addMessage(
@@ -941,7 +984,6 @@ class MainActivity : Activity() {
                 call: Call,
                 response: Response
             ) {
-
                 response.use {
 
                     val responseText = it.body?.string().orEmpty()
@@ -970,10 +1012,7 @@ class MainActivity : Activity() {
 
                                 addMessage("JARVIS", reply)
 
-                                conversation.add(
-                                    "assistant" to reply
-                                )
-
+                                conversation.add("assistant" to reply)
                                 saveConversation()
 
                                 speak(reply)
