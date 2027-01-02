@@ -20,36 +20,49 @@ class MainActivity : Activity() {
 
     private lateinit var chatBox: LinearLayout
     private lateinit var input: EditText
-    private lateinit var sendButton: TextView
+    private lateinit var sendButton: Button
     private lateinit var scroll: ScrollView
     private lateinit var status: TextView
 
     private val client = OkHttpClient()
-
-    private val conversation =
-        mutableListOf<Pair<String, String>>()
+    private val conversation = mutableListOf<Pair<String, String>>()
 
     private var waiting = false
 
     private val cyan = Color.rgb(0, 210, 255)
+    private val dark = Color.rgb(5, 12, 25)
     private val white = Color.WHITE
-    private val background = Color.rgb(5, 12, 25)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        window.statusBarColor = background
-        window.navigationBarColor = background
+        window.statusBarColor = dark
+        window.navigationBarColor = dark
 
-        createDashboard()
+        createUI()
     }
 
-    private fun createDashboard() {
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
+    }
+
+    private fun makeBackground(
+        color: Int,
+        strokeColor: Int = color
+    ): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(14).toFloat()
+            setStroke(dp(1), strokeColor)
+        }
+    }
+
+    private fun createUI() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(12))
-            setBackgroundColor(background)
+            setPadding(dp(16), dp(18), dp(16), dp(12))
+            setBackgroundColor(dark)
         }
 
         // HEADER
@@ -72,35 +85,30 @@ class MainActivity : Activity() {
         }
 
         val subtitle = TextView(this).apply {
-            text = "PERSONAL AI SYSTEM"
+            text = "PERSONAL AI ASSISTANT"
             textSize = 10f
-            letterSpacing = 0.18f
             setTextColor(Color.LTGRAY)
+            letterSpacing = 0.15f
         }
 
         heading.addView(title)
         heading.addView(subtitle)
 
-        val clearButton = TextView(this).apply {
+        val clearButton = Button(this).apply {
             text = "CLEAR"
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
+            textSize = 10f
             setTextColor(cyan)
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = rounded(
-                Color.rgb(15, 34, 53),
-                cyan,
-                1,
-                12
-            )
+            setBackgroundColor(Color.rgb(15, 35, 55))
+
             setOnClickListener {
-                conversation.clear()
-                chatBox.removeAllViews()
-                addMessage(
-                    "JARVIS",
-                    "Chat cleared, bhai. I am ready for your next command."
-                )
+                if (!waiting) {
+                    conversation.clear()
+                    chatBox.removeAllViews()
+                    addMessage(
+                        "JARVIS",
+                        "Chat cleared, bhai. Ready for your next command."
+                    )
+                }
             }
         }
 
@@ -110,32 +118,28 @@ class MainActivity : Activity() {
         )
 
         header.addView(clearButton)
-
         root.addView(header)
 
-        // SYSTEM STATUS CARD
+        // SYSTEM CARD
 
         val systemCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(15), dp(13), dp(15), dp(13))
-            background = rounded(
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            background = makeBackground(
                 Color.rgb(10, 27, 45),
-                Color.rgb(0, 105, 150),
-                1,
-                16
+                Color.rgb(0, 110, 160)
             )
         }
 
         val systemTitle = TextView(this).apply {
             text = "◉  SYSTEM OVERVIEW"
-            textSize = 11f
+            textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(cyan)
-            letterSpacing = 0.1f
         }
 
         status = TextView(this).apply {
-            text = "● ONLINE  |  AI CONNECTED"
+            text = "● ONLINE | AI CONNECTED"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(70, 240, 170))
@@ -143,7 +147,7 @@ class MainActivity : Activity() {
         }
 
         val systemInfo = TextView(this).apply {
-            text = "JARVIS 2.0  •  PERSONAL ASSISTANT"
+            text = "JARVIS 2.0  •  READY TO ASSIST"
             textSize = 10f
             setTextColor(Color.LTGRAY)
             setPadding(0, dp(5), 0, 0)
@@ -154,25 +158,24 @@ class MainActivity : Activity() {
         systemCard.addView(systemInfo)
 
         val cardParams = LinearLayout.LayoutParams(
-            -1, -2
-        ).apply {
-            topMargin = dp(18)
-        }
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        cardParams.topMargin = dp(18)
 
         root.addView(systemCard, cardParams)
 
-        // CHAT HEADING
+        // CHAT TITLE
 
-        val chatHeading = TextView(this).apply {
+        val chatTitle = TextView(this).apply {
             text = "AI CONVERSATION"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.12f
             setTextColor(cyan)
-            setPadding(2, dp(20), 0, dp(10))
+            setPadding(0, dp(18), 0, dp(10))
         }
 
-        root.addView(chatHeading)
+        root.addView(chatTitle)
 
         // CHAT AREA
 
@@ -183,7 +186,7 @@ class MainActivity : Activity() {
 
         chatBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(3), dp(5), dp(3), dp(10))
+            setPadding(dp(2), dp(5), dp(2), dp(10))
         }
 
         scroll.addView(chatBox)
@@ -191,18 +194,20 @@ class MainActivity : Activity() {
         root.addView(
             scroll,
             LinearLayout.LayoutParams(
-                -1, 0, 1f
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
             )
         )
 
-        // QUICK COMMANDS
+        // QUICK PROMPTS
 
         val quickTitle = TextView(this).apply {
             text = "QUICK PROMPTS"
             textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.GRAY)
-            setPadding(0, dp(7), 0, dp(8))
+            setPadding(0, dp(8), 0, dp(8))
         }
 
         root.addView(quickTitle)
@@ -224,51 +229,42 @@ class MainActivity : Activity() {
 
         prompts.forEach { prompt ->
 
-            val chip = TextView(this).apply {
+            val chip = Button(this).apply {
                 text = prompt
-                textSize = 11f
+                textSize = 10f
                 setTextColor(cyan)
-                gravity = Gravity.CENTER
-                setPadding(
-                    dp(13), dp(10),
-                    dp(13), dp(10)
-                )
-                background = rounded(
-                    Color.rgb(13, 29, 46),
-                    Color.rgb(0, 105, 145),
-                    1,
-                    20
-                )
+                setPadding(dp(8), 0, dp(8), 0)
+                setBackgroundColor(Color.rgb(13, 35, 52))
 
                 setOnClickListener {
-                    input.setText(prompt)
-                    sendMessage()
+                    if (!waiting) {
+                        input.setText(prompt)
+                        sendMessage()
+                    }
                 }
             }
 
-            val params = LinearLayout.LayoutParams(
-                -2, -2
-            ).apply {
-                rightMargin = dp(8)
-            }
+            val chipParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(42)
+            )
+            chipParams.rightMargin = dp(7)
 
-            quickRow.addView(chip, params)
+            quickRow.addView(chip, chipParams)
         }
 
         quickScroll.addView(quickRow)
         root.addView(quickScroll)
 
-        // MESSAGE INPUT PANEL
+        // MESSAGE INPUT
 
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(5), dp(5), dp(5))
-            background = rounded(
+            background = makeBackground(
                 Color.rgb(15, 30, 47),
-                Color.rgb(0, 105, 145),
-                1,
-                16
+                Color.rgb(0, 110, 150)
             )
         }
 
@@ -282,22 +278,12 @@ class MainActivity : Activity() {
             background = null
         }
 
-        sendButton = TextView(this).apply {
-            text = "SEND  ➤"
-            textSize = 12f
+        sendButton = Button(this).apply {
+            text = "SEND"
+            textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.BLACK)
-            gravity = Gravity.CENTER
-            setPadding(
-                dp(15), dp(13),
-                dp(15), dp(13)
-            )
-            background = rounded(
-                cyan,
-                cyan,
-                1,
-                12
-            )
+            setBackgroundColor(cyan)
 
             setOnClickListener {
                 sendMessage()
@@ -312,10 +298,10 @@ class MainActivity : Activity() {
         bottom.addView(sendButton)
 
         val bottomParams = LinearLayout.LayoutParams(
-            -1, -2
-        ).apply {
-            topMargin = dp(13)
-        }
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        bottomParams.topMargin = dp(12)
 
         root.addView(bottom, bottomParams)
 
@@ -327,7 +313,7 @@ class MainActivity : Activity() {
         )
     }
 
-    // MESSAGE BUBBLES
+    // CHAT MESSAGE
 
     private fun addMessage(
         sender: String,
@@ -338,36 +324,25 @@ class MainActivity : Activity() {
 
         val bubble = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(
-                dp(14), dp(12),
-                dp(14), dp(12)
-            )
-            background = rounded(
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+
+            background = makeBackground(
                 if (isJarvis)
                     Color.rgb(10, 31, 49)
                 else
                     Color.rgb(22, 47, 70),
-                if (isJarvis) cyan
-                else Color.rgb(50, 110, 150),
-                1,
-                15
+                if (isJarvis)
+                    Color.rgb(0, 130, 175)
+                else
+                    Color.rgb(50, 110, 150)
             )
         }
 
         val name = TextView(this).apply {
-            text = if (isJarvis)
-                "◉  J.A.R.V.I.S"
-            else
-                "YOU"
-
+            text = if (isJarvis) "◉ J.A.R.V.I.S" else "YOU"
             textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.1f
-
-            setTextColor(
-                if (isJarvis) cyan
-                else Color.rgb(100, 205, 255)
-            )
+            setTextColor(cyan)
         }
 
         val content = TextView(this).apply {
@@ -382,21 +357,15 @@ class MainActivity : Activity() {
         bubble.addView(name)
         bubble.addView(content)
 
-        val params = LinearLayout.LayoutParams(
-    -1,
-    -2
-).apply {
-    bottomMargin = dp(12)
-    gravity = if (isJarvis)
-        Gravity.START
-    else
-        Gravity.END
-}
+        val messageParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
 
-chatBox.addView(bubble, params)
-        }
+        messageParams.bottomMargin = dp(10)
 
-        chatBox.addView(bubble, params)
+        // Add the bubble directly using explicit LayoutParams.
+        chatBox.addView(bubble, messageParams)
 
         scroll.post {
             scroll.fullScroll(View.FOCUS_DOWN)
@@ -405,7 +374,7 @@ chatBox.addView(bubble, params)
         return content
     }
 
-    // AI CONNECTION
+    // SEND MESSAGE TO OPENROUTER
 
     private fun sendMessage() {
 
@@ -420,7 +389,7 @@ chatBox.addView(bubble, params)
         if (apiKey.isBlank()) {
             addMessage(
                 "JARVIS",
-                "API key missing. Check GitHub Actions Secret."
+                "API key missing. Please check GitHub Actions Secret."
             )
             return
         }
@@ -428,16 +397,14 @@ chatBox.addView(bubble, params)
         input.text.clear()
 
         addMessage("YOU", question)
-
         conversation.add(Pair("user", question))
 
         waiting = true
         sendButton.isEnabled = false
-        sendButton.alpha = 0.5f
-        status.text = "● PROCESSING YOUR REQUEST..."
+        status.text = "● PROCESSING REQUEST..."
         status.setTextColor(Color.YELLOW)
 
-        val thinkingView = addMessage(
+        val thinking = addMessage(
             "JARVIS",
             "Analyzing your request..."
         )
@@ -451,13 +418,13 @@ chatBox.addView(bubble, params)
                     "content",
                     """
                     You are JARVIS 2.0, a personal AI assistant.
-                    Call the user bhai naturally.
-                    Respond in Hindi, Hinglish or English
+                    Address the user as bhai naturally.
+                    Reply in Hindi, Hinglish or English
                     according to the user's language.
                     Be intelligent, friendly and helpful.
                     Give accurate and practical answers.
                     Never pretend to control the phone
-                    unless the action is actually available.
+                    unless that action is actually available.
                     """.trimIndent()
                 )
         )
@@ -481,126 +448,82 @@ chatBox.addView(bubble, params)
         )
 
         val request = Request.Builder()
-            .url(
-                "https://openrouter.ai/api/v1/chat/completions"
-            )
-            .addHeader(
-                "Authorization",
-                "Bearer $apiKey"
-            )
-            .addHeader(
-                "Content-Type",
-                "application/json"
-            )
-            .addHeader(
-                "X-Title",
-                "JARVIS 2.0"
-            )
+            .url("https://openrouter.ai/api/v1/chat/completions")
+            .addHeader("Authorization", "Bearer $apiKey")
+            .addHeader("Content-Type", "application/json")
+            .addHeader("X-Title", "JARVIS 2.0")
             .post(body)
             .build()
 
-        client.newCall(request).enqueue(
-            object : Callback {
+        client.newCall(request).enqueue(object : Callback {
 
-                override fun onFailure(
-                    call: Call,
-                    e: IOException
-                ) {
-                    runOnUiThread {
-
-                        thinkingView.text =
-                            "Connection failed. Check your internet and try again."
-
-                        finishLoading()
-                    }
-                }
-
-                override fun onResponse(
-                    call: Call,
-                    response: Response
-                ) {
-
-                    val code = response.code
-                    val responseText =
-                        response.body?.string()
-
-                    runOnUiThread {
-
-                        if (code !in 200..299) {
-
-                            thinkingView.text =
-                                "AI server error ($code). Please try again."
-
-                        } else {
-
-                            try {
-
-                                val result =
-                                    JSONObject(responseText ?: "")
-
-                                val answer = result
-                                    .getJSONArray("choices")
-                                    .getJSONObject(0)
-                                    .getJSONObject("message")
-                                    .getString("content")
-                                    .trim()
-
-                                thinkingView.text = answer
-
-                                conversation.add(
-                                    Pair("assistant", answer)
-                                )
-
-                            } catch (e: Exception) {
-
-                                thinkingView.text =
-                                    "I couldn't read the AI response. Please try again."
-                            }
-                        }
-
-                        finishLoading()
-                    }
+            override fun onFailure(
+                call: Call,
+                e: IOException
+            ) {
+                runOnUiThread {
+                    thinking.text =
+                        "Connection failed. Check your internet and try again."
+                    finishLoading()
                 }
             }
-        )
+
+            override fun onResponse(
+                call: Call,
+                response: Response
+            ) {
+
+                val code = response.code
+                val responseText = response.body?.string()
+
+                runOnUiThread {
+
+                    if (code !in 200..299) {
+
+                        thinking.text =
+                            "AI server error ($code). Please try again."
+
+                    } else {
+
+                        try {
+                            val result = JSONObject(responseText ?: "")
+
+                            val answer = result
+                                .getJSONArray("choices")
+                                .getJSONObject(0)
+                                .getJSONObject("message")
+                                .getString("content")
+                                .trim()
+
+                            thinking.text = answer
+
+                            conversation.add(
+                                Pair("assistant", answer)
+                            )
+
+                        } catch (e: Exception) {
+
+                            thinking.text =
+                                "Could not read AI response. Please try again."
+                        }
+                    }
+
+                    finishLoading()
+                }
+            }
+        })
     }
 
     private fun finishLoading() {
 
         waiting = false
-
         sendButton.isEnabled = true
-        sendButton.alpha = 1f
 
-        status.text = "● ONLINE  |  AI CONNECTED"
-        status.setTextColor(
-            Color.rgb(70, 240, 170)
-        )
+        status.text = "● ONLINE | AI CONNECTED"
+        status.setTextColor(Color.rgb(70, 240, 170))
 
         scroll.post {
             scroll.fullScroll(View.FOCUS_DOWN)
         }
-    }
-
-    // UI HELPERS
-
-    private fun rounded(
-        color: Int,
-        strokeColor: Int,
-        strokeWidth: Int,
-        radius: Int
-    ): GradientDrawable {
-
-        return GradientDrawable().apply {
-            setColor(color)
-            setCornerRadius(dp(radius).toFloat())
-            setStroke(dp(strokeWidth), strokeColor)
-        }
-    }
-
-    private fun dp(value: Int): Int {
-        return (
-            value * resources.displayMetrics.density
-        ).toInt()
     }
 }
