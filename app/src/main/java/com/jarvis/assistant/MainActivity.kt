@@ -3,7 +3,9 @@ package com.jarvis.assistant
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
@@ -27,10 +29,9 @@ class MainActivity : Activity() {
     private lateinit var chatBox: LinearLayout
     private lateinit var input: EditText
     private lateinit var sendButton: Button
-    private lateinit var micButton: Button
-    private lateinit var voiceButton: Button
     private lateinit var scroll: ScrollView
     private lateinit var status: TextView
+    private lateinit var prefs: SharedPreferences
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -39,6 +40,7 @@ class MainActivity : Activity() {
 
     private val client = OkHttpClient()
     private val conversation = mutableListOf<Pair<String, String>>()
+    private val memories = mutableListOf<String>()
 
     private val cyan = Color.rgb(0, 210, 255)
     private val dark = Color.rgb(5, 12, 25)
@@ -47,6 +49,9 @@ class MainActivity : Activity() {
     companion object {
         private const val SPEECH_REQUEST = 1001
         private const val MIC_PERMISSION_REQUEST = 1002
+        private const val PREFS_NAME = "jarvis_memory"
+        private const val CHAT_KEY = "saved_chat"
+        private const val MEMORY_KEY = "saved_memories"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,6 +60,10 @@ class MainActivity : Activity() {
         window.statusBarColor = dark
         window.navigationBarColor = dark
 
+        prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+
+        loadMemories()
+        loadConversation()
         initializeTTS()
         createUI()
     }
@@ -72,6 +81,121 @@ class MainActivity : Activity() {
             cornerRadius = dp(14).toFloat()
             setStroke(dp(1), strokeColor)
         }
+    }
+
+    // MEMORY STORAGE
+
+    private fun loadMemories() {
+        memories.clear()
+
+        val saved = prefs.getString(MEMORY_KEY, null)
+        if (!saved.isNullOrBlank()) {
+            try {
+                val array = JSONArray(saved)
+                for (i in 0 until array.length()) {
+                    memories.add(array.getString(i))
+                }
+            } catch (_: Exception) {
+                memories.clear()
+            }
+        }
+    }
+
+    private fun saveMemories() {
+        val array = JSONArray()
+        memories.forEach { array.put(it) }
+
+        prefs.edit()
+            .putString(MEMORY_KEY, array.toString())
+            .apply()
+    }
+
+    private fun rememberFact(fact: String) {
+        val cleanFact = fact.trim()
+
+        if (cleanFact.isEmpty()) return
+
+        val exists = memories.any {
+            it.equals(cleanFact, ignoreCase = true)
+        }
+
+        if (!exists) {
+            memories.add(cleanFact)
+            saveMemories()
+        }
+    }
+
+    private fun showMemories() {
+        val content = if (memories.isEmpty()) {
+            "No saved memories yet.\n\nTell JARVIS: Remember that I like drawing."
+        } else {
+            memories.mapIndexed { index, fact ->
+                "${index + 1}. $fact"
+            }.joinToString("\n\n")
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("JARVIS MEMORY")
+            .setMessage(content)
+            .setPositiveButton("CLOSE", null)
+            .setNeutralButton("CLEAR MEMORIES") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle("Clear all memories?")
+                    .setMessage("This will delete saved facts. Chat history will remain.")
+                    .setNegativeButton("CANCEL", null)
+                    .setPositiveButton("CLEAR") { _, _ ->
+                        memories.clear()
+                        saveMemories()
+                        Toast.makeText(
+                            this,
+                            "Memories cleared",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    .show()
+            }
+            .show()
+    }
+
+    // CHAT HISTORY STORAGE
+
+    private fun loadConversation() {
+        conversation.clear()
+
+        val saved = prefs.getString(CHAT_KEY, null)
+        if (!saved.isNullOrBlank()) {
+            try {
+                val array = JSONArray(saved)
+
+                for (i in 0 until array.length()) {
+                    val item = array.getJSONObject(i)
+                    conversation.add(
+                        Pair(
+                            item.getString("role"),
+                            item.getString("content")
+                        )
+                    )
+                }
+            } catch (_: Exception) {
+                conversation.clear()
+            }
+        }
+    }
+
+    private fun saveConversation() {
+        val array = JSONArray()
+
+        conversation.takeLast(40).forEach { item ->
+            array.put(
+                JSONObject()
+                    .put("role", item.first)
+                    .put("content", item.second)
+            )
+        }
+
+        prefs.edit()
+            .putString(CHAT_KEY, array.toString())
+            .apply()
     }
 
     private fun initializeTTS() {
@@ -114,10 +238,6 @@ class MainActivity : Activity() {
         )
     }
 
-    private fun stopSpeaking() {
-        tts?.stop()
-    }
-
     private fun createUI() {
 
         val root = LinearLayout(this).apply {
@@ -149,27 +269,43 @@ class MainActivity : Activity() {
             text = "PERSONAL AI ASSISTANT"
             textSize = 10f
             setTextColor(Color.LTGRAY)
-            letterSpacing = 0.15f
         }
 
         heading.addView(title)
         heading.addView(subtitle)
 
+        val memoryButton = Button(this).apply {
+            text = "MEMORY"
+            textSize = 9f
+            setTextColor(cyan)
+            setBackgroundColor(Color.rgb(15, 35, 55))
+            setOnClickListener {
+                showMemories()
+            }
+        }
+
         val clearButton = Button(this).apply {
             text = "CLEAR"
-            textSize = 10f
+            textSize = 9f
             setTextColor(cyan)
             setBackgroundColor(Color.rgb(15, 35, 55))
 
             setOnClickListener {
                 if (!waiting) {
-                    stopSpeaking()
-                    conversation.clear()
-                    chatBox.removeAllViews()
-                    addMessage(
-                        "JARVIS",
-                        "Chat cleared, bhai. Ready for your next command."
-                    )
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Clear chat?")
+                        .setMessage("Saved memories will not be deleted.")
+                        .setNegativeButton("CANCEL", null)
+                        .setPositiveButton("CLEAR") { _, _ ->
+                            conversation.clear()
+                            saveConversation()
+                            chatBox.removeAllViews()
+                            addMessage(
+                                "JARVIS",
+                                "Chat cleared, bhai. Your saved memories are safe."
+                            )
+                        }
+                        .show()
                 }
             }
         }
@@ -178,7 +314,9 @@ class MainActivity : Activity() {
             heading,
             LinearLayout.LayoutParams(0, -2, 1f)
         )
+        header.addView(memoryButton)
         header.addView(clearButton)
+
         root.addView(header)
 
         // SYSTEM CARD
@@ -193,7 +331,7 @@ class MainActivity : Activity() {
         }
 
         val systemTitle = TextView(this).apply {
-            text = "◉  SYSTEM OVERVIEW"
+            text = "◉ SYSTEM OVERVIEW"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(cyan)
@@ -208,7 +346,7 @@ class MainActivity : Activity() {
         }
 
         val systemInfo = TextView(this).apply {
-            text = "JARVIS 2.0  •  VOICE ASSISTANT"
+            text = "JARVIS 2.0 • MEMORY ENABLED"
             textSize = 10f
             setTextColor(Color.LTGRAY)
             setPadding(0, dp(5), 0, 0)
@@ -229,7 +367,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        voiceButton = Button(this).apply {
+        val voiceButton = Button(this).apply {
             text = "VOICE: ON"
             textSize = 10f
             setTextColor(cyan)
@@ -237,15 +375,10 @@ class MainActivity : Activity() {
 
             setOnClickListener {
                 voiceEnabled = !voiceEnabled
-
-                text = if (voiceEnabled) {
-                    "VOICE: ON"
-                } else {
-                    "VOICE: OFF"
-                }
+                text = if (voiceEnabled) "VOICE: ON" else "VOICE: OFF"
 
                 if (!voiceEnabled) {
-                    stopSpeaking()
+                    tts?.stop()
                 }
             }
         }
@@ -255,9 +388,8 @@ class MainActivity : Activity() {
             textSize = 10f
             setTextColor(white)
             setBackgroundColor(Color.rgb(65, 30, 40))
-
             setOnClickListener {
-                stopSpeaking()
+                tts?.stop()
             }
         }
 
@@ -265,17 +397,14 @@ class MainActivity : Activity() {
             voiceButton,
             LinearLayout.LayoutParams(0, -2, 1f)
         )
-
         voiceControls.addView(
             stopButton,
             LinearLayout.LayoutParams(0, -2, 1f)
         )
 
-        val voiceParams = LinearLayout.LayoutParams(-1, -2)
-        voiceParams.topMargin = dp(8)
-        root.addView(voiceControls, voiceParams)
+        root.addView(voiceControls)
 
-        // CHAT TITLE
+        // CHAT AREA
 
         val chatTitle = TextView(this).apply {
             text = "AI CONVERSATION"
@@ -287,11 +416,8 @@ class MainActivity : Activity() {
 
         root.addView(chatTitle)
 
-        // CHAT AREA
-
         scroll = ScrollView(this).apply {
             isFillViewport = true
-            overScrollMode = View.OVER_SCROLL_NEVER
         }
 
         chatBox = LinearLayout(this).apply {
@@ -305,6 +431,22 @@ class MainActivity : Activity() {
             scroll,
             LinearLayout.LayoutParams(-1, 0, 1f)
         )
+
+        // RESTORE OLD CHAT
+
+        if (conversation.isEmpty()) {
+            addMessage(
+                "JARVIS",
+                "Welcome back, bhai! Your AI memory system is ready."
+            )
+        } else {
+            conversation.forEach { item ->
+                addMessage(
+                    if (item.first == "assistant") "JARVIS" else "YOU",
+                    item.second
+                )
+            }
+        }
 
         // QUICK PROMPTS
 
@@ -326,19 +468,17 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
         }
 
-        val prompts = listOf(
+        listOf(
             "Who are you?",
+            "What do you remember?",
             "Tell me a fact",
-            "Teach me something",
-            "Motivate me"
-        )
+            "Teach me something"
+        ).forEach { prompt ->
 
-        prompts.forEach { prompt ->
             val chip = Button(this).apply {
                 text = prompt
-                textSize = 10f
+                textSize = 9f
                 setTextColor(cyan)
-                setPadding(dp(8), 0, dp(8), 0)
                 setBackgroundColor(Color.rgb(13, 35, 52))
 
                 setOnClickListener {
@@ -349,9 +489,9 @@ class MainActivity : Activity() {
                 }
             }
 
-            val chipParams = LinearLayout.LayoutParams(-2, dp(42))
-            chipParams.rightMargin = dp(7)
-            quickRow.addView(chip, chipParams)
+            val params = LinearLayout.LayoutParams(-2, dp(42))
+            params.rightMargin = dp(7)
+            quickRow.addView(chip, params)
         }
 
         quickScroll.addView(quickRow)
@@ -379,12 +519,11 @@ class MainActivity : Activity() {
             background = null
         }
 
-        micButton = Button(this).apply {
+        val micButton = Button(this).apply {
             text = "MIC"
             textSize = 10f
             setTextColor(cyan)
             setBackgroundColor(Color.rgb(13, 45, 65))
-
             setOnClickListener {
                 startVoiceInput()
             }
@@ -396,7 +535,6 @@ class MainActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.BLACK)
             setBackgroundColor(cyan)
-
             setOnClickListener {
                 sendMessage()
             }
@@ -406,7 +544,6 @@ class MainActivity : Activity() {
             input,
             LinearLayout.LayoutParams(0, -2, 1f)
         )
-
         bottom.addView(micButton)
         bottom.addView(sendButton)
 
@@ -415,11 +552,70 @@ class MainActivity : Activity() {
         root.addView(bottom, bottomParams)
 
         setContentView(root)
+    }
 
-        addMessage(
-            "JARVIS",
-            "Welcome back, bhai! Voice assistant is ready. How can I assist you?"
+    // MEMORY COMMANDS
+
+    private fun handleMemoryCommand(question: String): Boolean {
+
+        val lower = question.lowercase(Locale.ROOT)
+
+        val rememberPrefixes = listOf(
+            "remember that ",
+            "remember: ",
+            "yaad rakhna ",
+            "yaad rakh ",
+            "jarvis remember that "
         )
+
+        val prefix = rememberPrefixes.firstOrNull {
+            lower.startsWith(it)
+        }
+
+        if (prefix != null) {
+            val fact = question.substring(prefix.length).trim()
+
+            if (fact.isNotEmpty()) {
+                rememberFact(fact)
+
+                val reply = "Sure bhai! I will remember: $fact"
+                addMessage("JARVIS", reply)
+                conversation.add(Pair("assistant", reply))
+                saveConversation()
+                speak(reply)
+            } else {
+                addMessage("JARVIS", "Bhai, tell me what I should remember.")
+            }
+
+            return true
+        }
+
+        val asksMemory =
+            lower.contains("what do you remember") ||
+            lower.contains("what you remember") ||
+            lower.contains("tumhe kya yaad") ||
+            lower.contains("meri memory") ||
+            lower.contains("show my memories")
+
+        if (asksMemory) {
+            val reply = if (memories.isEmpty()) {
+                "Bhai, abhi meri saved memory empty hai. Tell me something using 'Remember that...'."
+            } else {
+                "Bhai, these are the things I remember:\n" +
+                    memories.mapIndexed { index, fact ->
+                        "${index + 1}. $fact"
+                    }.joinToString("\n")
+            }
+
+            addMessage("JARVIS", reply)
+            conversation.add(Pair("assistant", reply))
+            saveConversation()
+            speak(reply)
+
+            return true
+        }
+
+        return false
     }
 
     // VOICE INPUT
@@ -440,7 +636,6 @@ class MainActivity : Activity() {
     }
 
     private fun openSpeechRecognizer() {
-
         try {
             val intent = Intent(
                 RecognizerIntent.ACTION_RECOGNIZE_SPEECH
@@ -449,17 +644,14 @@ class MainActivity : Activity() {
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-
                 putExtra(
                     RecognizerIntent.EXTRA_LANGUAGE,
                     "hi-IN"
                 )
-
                 putExtra(
                     RecognizerIntent.EXTRA_PROMPT,
                     "Speak to JARVIS"
                 )
-
                 putExtra(
                     RecognizerIntent.EXTRA_MAX_RESULTS,
                     1
@@ -468,7 +660,7 @@ class MainActivity : Activity() {
 
             startActivityForResult(intent, SPEECH_REQUEST)
 
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             addMessage(
                 "JARVIS",
                 "Speech recognition is not available on this phone."
@@ -494,13 +686,13 @@ class MainActivity : Activity() {
             } else {
                 addMessage(
                     "JARVIS",
-                    "Microphone permission is required for voice input."
+                    "Microphone permission is required."
                 )
             }
         }
     }
 
-    @Deprecated("Using the compatible activity result callback")
+    @Deprecated("Using compatible activity result callback")
     override fun onActivityResult(
         requestCode: Int,
         resultCode: Int,
@@ -511,7 +703,8 @@ class MainActivity : Activity() {
         if (requestCode == SPEECH_REQUEST &&
             resultCode == RESULT_OK) {
 
-            val results = data?.getStringArrayListExtra(
+            val results 
+data?.getStringArrayListExtra(
                 RecognizerIntent.EXTRA_RESULTS
             )
 
@@ -536,9 +729,8 @@ class MainActivity : Activity() {
         val bubble = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(13), dp(12), dp(13), dp(12))
-
             background = makeBackground(
-                if (isJarvis)
+                 if (isJarvis)
                     Color.rgb(10, 31, 49)
                 else
                     Color.rgb(22, 47, 70),
@@ -564,7 +756,7 @@ class MainActivity : Activity() {
             setLineSpacing(dp(3).toFloat(), 1f)
             setTextIsSelectable(true)
         }
-
+        
         bubble.addView(name)
         bubble.addView(content)
 
@@ -580,7 +772,7 @@ class MainActivity : Activity() {
         return content
     }
 
-    // OPENROUTER AI
+    // SEND MESSAGE
 
     private fun sendMessage() {
 
@@ -589,53 +781,67 @@ class MainActivity : Activity() {
         val question = input.text.toString().trim()
         if (question.isEmpty()) return
 
-        val apiKey = BuildConfig.OPENROUTER_API_KEY
-
-        if (apiKey.isBlank()) {
-            addMessage(
-                "JARVIS",
-                "API key missing. Check GitHub Actions Secret."
-            )
-            return
-        }
-
         input.text.clear()
 
         addMessage("YOU", question)
         conversation.add(Pair("user", question))
+        saveConversation()
+
+        if (handleMemoryCommand(question)) return
+
+        val apiKey = BuildConfig.OPENROUTER_API_KEY
+
+        if (apiKey.isBlank()) {
+            val reply = "API key missing. Check GitHub Actions Secret."
+            addMessage("JARVIS", reply)
+            conversation.add(Pair("assistant", reply))
+            saveConversation()
+            return
+        }
 
         waiting = true
         sendButton.isEnabled = false
 
         status.text = "● PROCESSING REQUEST..."
         status.setTextColor(Color.YELLOW)
-
-        val thinking = addMessage(
+  
+         val thinking = addMessage(
             "JARVIS",
             "Analyzing your request..."
         )
 
         val messages = JSONArray()
 
+        val memoryContext = if (memories.isEmpty()) {
+            "No saved personal memories yet."
+        } else {
+            memories.joinToString("\n") { "- $it" }
+        }
+
+        val systemPrompt = """
+            You are JARVIS 2.0, a personal AI assistant.
+            Address the user as bhai naturally.
+            Reply in Hindi, Hinglish or English according
+            to the user's language.
+            Be intelligent, friendly and helpful.
+            Give accurate and practical answers.
+            Never pretend to control the phone unless
+            that action is actually available.
+      
+            SAVED USER MEMORIES:
+            $memoryContext
+
+            Use these memories when relevant.
+            Do not invent personal facts.
+        """.trimIndent()
+
         messages.put(
             JSONObject()
                 .put("role", "system")
-                .put(
-                    "content",
-                    """
-                    You are JARVIS 2.0, a personal AI assistant.
-                    Address the user as bhai naturally.
-                    Reply in Hindi, Hinglish or English
-                    according to the user's language.
-                    Be intelligent, friendly and helpful.
-                    Give accurate and practical answers.
-                    Never pretend to control the phone
-                    unless that action is actually available.
-                    """.trimIndent()
-                )
+                .put("content", systemPrompt)
         )
 
-        conversation.takeLast(20).forEach { item ->
+        conversation.takeLast(30).forEach { item ->
             messages.put(
                 JSONObject()
                     .put("role", item.first)
@@ -652,8 +858,8 @@ class MainActivity : Activity() {
         val body = json.toRequestBody(
             "application/json; charset=utf-8".toMediaType()
         )
-
-        val request = Request.Builder()
+ 
+         val request = Request.Builder()
             .url("https://openrouter.ai/api/v1/chat/completions")
             .addHeader("Authorization", "Bearer $apiKey")
             .addHeader("Content-Type", "application/json")
@@ -669,7 +875,8 @@ class MainActivity : Activity() {
             ) {
                 runOnUiThread {
                     thinking.text =
-                        "Connection failed. Check your internet and try again."
+                        "Connection failed. Check internet and try again."
+
                     finishLoading()
                 }
             }
@@ -681,16 +888,13 @@ class MainActivity : Activity() {
 
                 val code = response.code
                 val responseText = response.body?.string()
-
+   
                 runOnUiThread {
 
                     if (code !in 200..299) {
-
                         thinking.text =
                             "AI server error ($code). Please try again."
-
                     } else {
-
                         try {
                             val result = JSONObject(responseText ?: "")
 
@@ -707,10 +911,11 @@ class MainActivity : Activity() {
                                 Pair("assistant", answer)
                             )
 
-                            speak(answer)
+                            saveConversation()
+        
+                             speak(answer)
 
-                        } catch (e: Exception) {
-
+                        } catch (_: Exception) {
                             thinking.text =
                                 "Could not read AI response. Please try again."
                         }
@@ -723,16 +928,14 @@ class MainActivity : Activity() {
     }
 
     private fun finishLoading() {
-
         waiting = false
         sendButton.isEnabled = true
 
-        status.text = "● ONLINE | AI CONNECTED"
+        status.text = "● ONLINE | MEMORY ACTIVE"
         status.setTextColor(Color.rgb(70, 240, 170))
 
         scroll.post {
-          
-scroll.fullScroll(View.FOCUS_DOWN)
+            scroll.fullScroll(View.FOCUS_DOWN)
         }
     }
 
