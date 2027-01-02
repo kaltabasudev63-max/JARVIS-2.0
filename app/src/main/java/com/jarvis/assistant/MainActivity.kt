@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private var ttsReady = false
     private var voiceEnabled = true
     private var waiting = false
+    private var pendingContactName = ""
 
     private val client = OkHttpClient()
     private val conversation = mutableListOf<Pair<String, String>>()
@@ -51,6 +52,7 @@ class MainActivity : Activity() {
         private const val SPEECH_REQUEST = 1001
         private const val MIC_PERMISSION_REQUEST = 1002
         private const val CAMERA_PERMISSION_REQUEST = 1003
+        private const val CONTACT_PERMISSION_REQUEST = 1004
 
         private const val PREFS_NAME = "jarvis_memory"
         private const val CHAT_KEY = "saved_chat"
@@ -455,11 +457,6 @@ class MainActivity : Activity() {
 
         scroll.addView(chatBox)
 
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(-1, 0, 1f)
-        )
-
         // RESTORE OLD CHAT
 
         if (conversation.isEmpty()) {
@@ -502,7 +499,8 @@ class MainActivity : Activity() {
             "Tell me a fact",
             "Teach me something",
             "Battery status",
-            "Open YouTube"
+            "Open YouTube",
+            "Call Rahul"
         ).forEach { prompt ->
 
             val chip = Button(this).apply {
@@ -667,6 +665,30 @@ class MainActivity : Activity() {
                 )
             }
         }
+
+        if (requestCode == CONTACT_PERMISSION_REQUEST) {
+
+            if (grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+
+                val result = deviceActionExecutor.callContact(
+                    pendingContactName
+                )
+
+                addMessage("JARVIS", result)
+                conversation.add("assistant" to result)
+                saveConversation()
+                speak(result)
+
+            } else {
+                addMessage(
+                    "JARVIS",
+                    "Bhai, contacts permission nahi mili."
+                )
+            }
+
+            pendingContactName = ""
+        }
     }
 
     @Deprecated("Using compatible activity result callback")
@@ -787,7 +809,6 @@ class MainActivity : Activity() {
 
                 saveConversation()
                 speak("Sure bhai, I will remember this.")
-
                 return true
             }
         }
@@ -819,11 +840,50 @@ class MainActivity : Activity() {
         return false
     }
 
-    // PHONE CONTROL
+    // PHONE CONTROL + CONTACT CALLING
 
     private fun handleDeviceCommand(question: String): Boolean {
 
         val lower = question.lowercase(Locale.getDefault())
+
+        // CONTACT CALLING
+
+        if (deviceActionExecutor.isContactCommand(question)) {
+
+            val contactName =
+                deviceActionExecutor.getContactName(question)
+
+            if (contactName.isBlank()) {
+                addMessage(
+                    "JARVIS",
+                    "Bhai, contact ka naam batao."
+                )
+                return true
+            }
+
+            if (!deviceActionExecutor.hasContactsPermission()) {
+
+                pendingContactName = contactName
+
+                requestPermissions(
+                    arrayOf(Manifest.permission.READ_CONTACTS),
+                    CONTACT_PERMISSION_REQUEST
+                )
+
+                return true
+            }
+
+            val result = deviceActionExecutor.callContact(contactName)
+
+            addMessage("JARVIS", result)
+            conversation.add("assistant" to result)
+            saveConversation()
+            speak(result)
+
+            return true
+        }
+
+        // EXISTING PHONE COMMANDS
 
         val deviceKeywords = listOf(
             "battery",
@@ -885,7 +945,7 @@ class MainActivity : Activity() {
 
         if (handleMemoryCommand(question)) return
 
-        // THEN CHECK PHONE COMMAND
+        // THEN CHECK PHONE AND CONTACT COMMAND
 
         if (handleDeviceCommand(question)) return
 
