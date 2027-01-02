@@ -1,8 +1,13 @@
 
 package com.jarvis.assistant
 
+import android.Manifest
 import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -15,23 +20,34 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.util.Locale
 
 class MainActivity : Activity() {
 
     private lateinit var chatBox: LinearLayout
     private lateinit var input: EditText
     private lateinit var sendButton: Button
+    private lateinit var micButton: Button
+    private lateinit var voiceButton: Button
     private lateinit var scroll: ScrollView
     private lateinit var status: TextView
+
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var voiceEnabled = true
+    private var waiting = false
 
     private val client = OkHttpClient()
     private val conversation = mutableListOf<Pair<String, String>>()
 
-    private var waiting = false
-
     private val cyan = Color.rgb(0, 210, 255)
     private val dark = Color.rgb(5, 12, 25)
     private val white = Color.WHITE
+
+    companion object {
+        private const val SPEECH_REQUEST = 1001
+        private const val MIC_PERMISSION_REQUEST = 1002
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,6 +55,7 @@ class MainActivity : Activity() {
         window.statusBarColor = dark
         window.navigationBarColor = dark
 
+        initializeTTS()
         createUI()
     }
 
@@ -55,6 +72,50 @@ class MainActivity : Activity() {
             cornerRadius = dp(14).toFloat()
             setStroke(dp(1), strokeColor)
         }
+    }
+
+    private fun initializeTTS() {
+        tts = TextToSpeech(this) { result ->
+            ttsReady = result == TextToSpeech.SUCCESS
+
+            if (ttsReady) {
+                tts?.setSpeechRate(0.95f)
+                tts?.setPitch(1.0f)
+            }
+        }
+    }
+
+    private fun speak(text: String) {
+        if (!voiceEnabled || !ttsReady) return
+
+        val hasHindi = text.any {
+            Character.UnicodeBlock.of(it) ==
+                Character.UnicodeBlock.DEVANAGARI
+        }
+
+        val language = if (hasHindi) {
+            Locale("hi", "IN")
+        } else {
+            Locale("en", "IN")
+        }
+
+        val result = tts?.setLanguage(language)
+
+        if (result == TextToSpeech.LANG_MISSING_DATA ||
+            result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            tts?.setLanguage(Locale.US)
+        }
+
+        tts?.speak(
+            text,
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            "JARVIS_REPLY"
+        )
+    }
+
+    private fun stopSpeaking() {
+        tts?.stop()
     }
 
     private fun createUI() {
@@ -102,6 +163,7 @@ class MainActivity : Activity() {
 
             setOnClickListener {
                 if (!waiting) {
+                    stopSpeaking()
                     conversation.clear()
                     chatBox.removeAllViews()
                     addMessage(
@@ -116,7 +178,6 @@ class MainActivity : Activity() {
             heading,
             LinearLayout.LayoutParams(0, -2, 1f)
         )
-
         header.addView(clearButton)
         root.addView(header)
 
@@ -147,7 +208,7 @@ class MainActivity : Activity() {
         }
 
         val systemInfo = TextView(this).apply {
-            text = "JARVIS 2.0  •  READY TO ASSIST"
+            text = "JARVIS 2.0  •  VOICE ASSISTANT"
             textSize = 10f
             setTextColor(Color.LTGRAY)
             setPadding(0, dp(5), 0, 0)
@@ -157,13 +218,62 @@ class MainActivity : Activity() {
         systemCard.addView(status)
         systemCard.addView(systemInfo)
 
-        val cardParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
+        val cardParams = LinearLayout.LayoutParams(-1, -2)
         cardParams.topMargin = dp(18)
-
         root.addView(systemCard, cardParams)
+
+        // VOICE CONTROLS
+
+        val voiceControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        voiceButton = Button(this).apply {
+            text = "VOICE: ON"
+            textSize = 10f
+            setTextColor(cyan)
+            setBackgroundColor(Color.rgb(13, 35, 52))
+
+            setOnClickListener {
+                voiceEnabled = !voiceEnabled
+
+                text = if (voiceEnabled) {
+                    "VOICE: ON"
+                } else {
+                    "VOICE: OFF"
+                }
+
+                if (!voiceEnabled) {
+                    stopSpeaking()
+                }
+            }
+        }
+
+        val stopButton = Button(this).apply {
+            text = "STOP SPEAKING"
+            textSize = 10f
+            setTextColor(white)
+            setBackgroundColor(Color.rgb(65, 30, 40))
+
+            setOnClickListener {
+                stopSpeaking()
+            }
+        }
+
+        voiceControls.addView(
+            voiceButton,
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+
+        voiceControls.addView(
+            stopButton,
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+
+        val voiceParams = LinearLayout.LayoutParams(-1, -2)
+        voiceParams.topMargin = dp(8)
+        root.addView(voiceControls, voiceParams)
 
         // CHAT TITLE
 
@@ -172,7 +282,7 @@ class MainActivity : Activity() {
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(cyan)
-            setPadding(0, dp(18), 0, dp(10))
+            setPadding(0, dp(16), 0, dp(10))
         }
 
         root.addView(chatTitle)
@@ -193,11 +303,7 @@ class MainActivity : Activity() {
 
         root.addView(
             scroll,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
+            LinearLayout.LayoutParams(-1, 0, 1f)
         )
 
         // QUICK PROMPTS
@@ -228,7 +334,6 @@ class MainActivity : Activity() {
         )
 
         prompts.forEach { prompt ->
-
             val chip = Button(this).apply {
                 text = prompt
                 textSize = 10f
@@ -244,12 +349,8 @@ class MainActivity : Activity() {
                 }
             }
 
-            val chipParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(42)
-            )
+            val chipParams = LinearLayout.LayoutParams(-2, dp(42))
             chipParams.rightMargin = dp(7)
-
             quickRow.addView(chip, chipParams)
         }
 
@@ -261,7 +362,7 @@ class MainActivity : Activity() {
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(5), dp(5), dp(5))
+            setPadding(dp(6), dp(5), dp(5), dp(5))
             background = makeBackground(
                 Color.rgb(15, 30, 47),
                 Color.rgb(0, 110, 150)
@@ -274,13 +375,24 @@ class MainActivity : Activity() {
             setTextColor(white)
             textSize = 14f
             setSingleLine(true)
-            setPadding(dp(10), dp(10), dp(5), dp(10))
+            setPadding(dp(8), dp(10), dp(4), dp(10))
             background = null
+        }
+
+        micButton = Button(this).apply {
+            text = "MIC"
+            textSize = 10f
+            setTextColor(cyan)
+            setBackgroundColor(Color.rgb(13, 45, 65))
+
+            setOnClickListener {
+                startVoiceInput()
+            }
         }
 
         sendButton = Button(this).apply {
             text = "SEND"
-            textSize = 11f
+            textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.BLACK)
             setBackgroundColor(cyan)
@@ -295,22 +407,121 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, -2, 1f)
         )
 
+        bottom.addView(micButton)
         bottom.addView(sendButton)
 
-        val bottomParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
+        val bottomParams = LinearLayout.LayoutParams(-1, -2)
         bottomParams.topMargin = dp(12)
-
         root.addView(bottom, bottomParams)
 
         setContentView(root)
 
         addMessage(
             "JARVIS",
-            "Welcome back, bhai! Systems are online. How can I assist you today?"
+            "Welcome back, bhai! Voice assistant is ready. How can I assist you?"
         )
+    }
+
+    // VOICE INPUT
+
+    private fun startVoiceInput() {
+
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED) {
+
+            requestPermissions(
+                arrayOf(Manifest.permission.RECORD_AUDIO),
+                MIC_PERMISSION_REQUEST
+            )
+            return
+        }
+
+        openSpeechRecognizer()
+    }
+
+    private fun openSpeechRecognizer() {
+
+        try {
+            val intent = Intent(
+                RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+            ).apply {
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                )
+
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE,
+                    "hi-IN"
+                )
+
+                putExtra(
+                    RecognizerIntent.EXTRA_PROMPT,
+                    "Speak to JARVIS"
+                )
+
+                putExtra(
+                    RecognizerIntent.EXTRA_MAX_RESULTS,
+                    1
+                )
+            }
+
+            startActivityForResult(intent, SPEECH_REQUEST)
+
+        } catch (e: Exception) {
+            addMessage(
+                "JARVIS",
+                "Speech recognition is not available on this phone."
+            )
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(
+            requestCode,
+            permissions,
+            grantResults
+        )
+
+        if (requestCode == MIC_PERMISSION_REQUEST) {
+            if (grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                openSpeechRecognizer()
+            } else {
+                addMessage(
+                    "JARVIS",
+                    "Microphone permission is required for voice input."
+                )
+            }
+        }
+    }
+
+    @Deprecated("Using the compatible activity result callback")
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?
+    ) {
+        super.onActivityResult(requestCode, resultCode, data)
+
+        if (requestCode == SPEECH_REQUEST &&
+            resultCode == RESULT_OK) {
+
+            val results = data?.getStringArrayListExtra(
+                RecognizerIntent.EXTRA_RESULTS
+            )
+
+            val spokenText = results?.firstOrNull()
+
+            if (!spokenText.isNullOrBlank()) {
+                input.setText(spokenText)
+                sendMessage()
+            }
+        }
     }
 
     // CHAT MESSAGE
@@ -357,15 +568,10 @@ class MainActivity : Activity() {
         bubble.addView(name)
         bubble.addView(content)
 
-        val messageParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
+        val params = LinearLayout.LayoutParams(-1, -2)
+        params.bottomMargin = dp(10)
 
-        messageParams.bottomMargin = dp(10)
-
-        // Add the bubble directly using explicit LayoutParams.
-        chatBox.addView(bubble, messageParams)
+        chatBox.addView(bubble, params)
 
         scroll.post {
             scroll.fullScroll(View.FOCUS_DOWN)
@@ -374,14 +580,13 @@ class MainActivity : Activity() {
         return content
     }
 
-    // SEND MESSAGE TO OPENROUTER
+    // OPENROUTER AI
 
     private fun sendMessage() {
 
         if (waiting) return
 
         val question = input.text.toString().trim()
-
         if (question.isEmpty()) return
 
         val apiKey = BuildConfig.OPENROUTER_API_KEY
@@ -389,7 +594,7 @@ class MainActivity : Activity() {
         if (apiKey.isBlank()) {
             addMessage(
                 "JARVIS",
-                "API key missing. Please check GitHub Actions Secret."
+                "API key missing. Check GitHub Actions Secret."
             )
             return
         }
@@ -401,6 +606,7 @@ class MainActivity : Activity() {
 
         waiting = true
         sendButton.isEnabled = false
+
         status.text = "● PROCESSING REQUEST..."
         status.setTextColor(Color.YELLOW)
 
@@ -501,6 +707,8 @@ class MainActivity : Activity() {
                                 Pair("assistant", answer)
                             )
 
+                            speak(answer)
+
                         } catch (e: Exception) {
 
                             thinking.text =
@@ -523,7 +731,15 @@ class MainActivity : Activity() {
         status.setTextColor(Color.rgb(70, 240, 170))
 
         scroll.post {
-            scroll.fullScroll(View.FOCUS_DOWN)
+          
+scroll.fullScroll(View.FOCUS_DOWN)
         }
+    }
+
+    override fun onDestroy() {
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
+        super.onDestroy()
     }
 }
