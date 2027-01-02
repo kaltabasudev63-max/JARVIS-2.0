@@ -788,9 +788,7 @@ class MainActivity : Activity() {
             }
 
             addMessage("JARVIS", reply)
-            conversation.add(JSONObject().apply {
-                put("role", "assistant")
-                put("content", reply)
+            conversation.add("assistant" to reply)
             })
             saveConversation()
             speak(reply)
