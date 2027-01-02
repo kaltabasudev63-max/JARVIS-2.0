@@ -10,7 +10,6 @@ import android.media.AudioManager
 import android.os.BatteryManager
 import android.provider.ContactsContract
 import android.net.Uri
-import androidx.core.content.ContextCompat
 
 class DeviceActionExecutor(
     private val context: Context
@@ -19,8 +18,7 @@ class DeviceActionExecutor(
     private var torchOn = false
 
     fun hasContactsPermission(): Boolean {
-        return ContextCompat.checkSelfPermission(
-            context,
+        return context.checkSelfPermission(
             Manifest.permission.READ_CONTACTS
         ) == PackageManager.PERMISSION_GRANTED
     }
@@ -176,7 +174,6 @@ class DeviceActionExecutor(
             } ?: return "Flashlight is not available."
 
             torchOn = !torchOn
-
             cameraManager.setTorchMode(cameraId, torchOn)
 
             if (torchOn) {
@@ -202,11 +199,8 @@ class DeviceActionExecutor(
             AudioManager.FLAG_SHOW_UI
         )
 
-        return if (up) {
-            "Volume increased."
-        } else {
-            "Volume decreased."
-        }
+        return if (up) "Volume increased."
+        else "Volume decreased."
     }
 
     private fun openApp(packageName: String): String {
